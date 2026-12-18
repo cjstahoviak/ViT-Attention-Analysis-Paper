@@ -1,0 +1,170 @@
+\documentclass{article}
+\usepackage{graphicx} % Required for inserting images
+\usepackage{amsmath}
+\usepackage[letterpaper,top=2cm,bottom=2cm,left=3cm,right=3cm,marginparwidth=1.75cm]{geometry}
+\usepackage{booktabs}  % For nicer horizontal lines
+\usepackage{caption}   % For customizing captions (optional)
+\usepackage{array}     % For more column options (optional)
+\usepackage{hyperref}
+\usepackage{csquotes}
+\usepackage{tabularx}
+\usepackage{booktabs}
+
+% \usepackage{draftwatermark}
+% \SetWatermarkText{\shortstack{DRAFT \\ DO NOT CITE}}
+% \SetWatermarkColor[gray]{0.85}
+% \SetWatermarkAngle{45}
+% \SetWatermarkScale{2}
+
+\usepackage{eso-pic}
+\usepackage{tikz}
+\AddToShipoutPictureFG{%
+  \AtPageCenter{%
+    \makebox(0,0)[c]{%
+      \tikz[overlay]\node[opacity=0.25, rotate=45, scale=8, text=gray, align=center] {{DRAFT} \\ {DO NOT CITE}};%
+    }%
+  }%
+}
+
+
+\usepackage{tikz}
+\usepackage{xcolor}
+\usetikzlibrary{arrows.meta, positioning, fit, backgrounds, calc, shapes.geometric, shapes.misc, arrows, decorations.pathreplacing, calligraphy}
+
+
+\title{Vision Transformer Attention Analysis}
+\author{Calvin Stahoviak}
+\date{April 2025}
+
+\begin{document}
+
+\maketitle
+
+\noindent \textbf{University}: University of New Mexico\\
+\noindent \textbf{Course}: ST, Advanced Machine Learning\\
+\noindent \textbf{Instructor}: Professor Trilce Estrada\\
+\noindent \textbf{Student}: Calvin Stahoviak\\
+\noindent \textbf{Assignment}: Lab 3, ViT and Attention\\ 
+
+\section{Introduction}
+Computer vision is an incredibly vital task in the modern world. It drives efficiency and new findings in agriculture, medicine, retail, surveillance and security, and almost all other categories. It is also a task that is constantly seeking breakthroughs in accuracy, speed, and generalization. Up until the early $2020$s, the computer vision space had been dominated by architectures such as AlexNet \cite{krizhevsky2012imagenet}, ResNet \cite{he2015deep}, and YOLO \cite{redmon2016yolo} which utilize convolutional neural networks (CNNs). In sharp contrast, vision transformers (ViTs) emerged as a new paradigm in computer vision, taking advantage of the popular multi‑head self‑attention mechanism from \enquote{Attention is all you need} \cite{NIPS2017_3f5ee243}. Dosovitskiy et al. presented \enquote{An Image is Worth 16x16 Words: Transformers for Image Recognition at Scale} which introduced one of the first viable methods for using attention on images within reasonable compute \cite{dosovitskiy2020image}. 
+\par
+
+\begin{figure}[htbp]
+  \centering                       
+  \includegraphics[width=0.9\linewidth]{images/attention_visualization_triplet.png}
+  \caption{An image of a red panda (Ailurus fulgens), reaching for a tree. Very cute. Followed by the normalized input tensor and an attention overlay from the fourth layer.}
+  \label{fig:attention_visualization_triplet}
+\end{figure}
+
+ViTs shocked the computer vision community after achieving state-of-the-art (SOTA) success on \textit{ImageNet}, a massive image classification database, in both computational efficiency and accuracy. This success spawned several variations of the ViT such as \textit{data-efficient image transformers} (DeIT) \cite{pmlr-v139-touvron21a}, \textit{Swin Transformer} \cite{9710580}, and the \textit{Segment Anything Model} (SAM) \cite{10378323}. The success of the ViTs come from their ability to directly improve on the limitations of CNNs. A ViT can capture global dependencies in the first layer, is not biased towards local data, and can also aggregate multimodal data with ease.
+\par
+
+This report provides a brief description of \textit{how} and \textit{why} ViTs work in \autoref{sec:vision_transformers} as well as a review of the attention mechanism. After, a demonstration of how attention can be visualized and a discussion about the behaviors of attention throughout many layers and heads in \autoref{sec:Results}.
+\par
+
+\section{Vision Transformers}
+\label{sec:vision_transformers}
+
+ViTs are a type of transformer architecture that utilize a transformer encoder to process image data. Overall, the architecture involves dividing an input image into patches, flattening patches, and then processing them through transformer encoder. The model of choice for this report is the \textit{timm/vit\_base\_patch16\_224.dino} pre-trained model available on \textit{HuggingFace}. This specific ViT scales input images to $224 \times 224$ and then divides them into non-overlapping patches of $P \times P$ pixels, where $P=16$ in most implementations. Patches are flattened into a $P \times P \times C$ length linear 1D vectors. Next, flattened patches are passed through a linear projection and then enhanced with learned position embeddings. A prepended class token is added to this vector, finalizing the input into the transformer encoder block. Notably, this class token functions as a query that gathers information form all patches.
+\par
+
+\begin{figure}[htbp]
+  \centering                       
+  \includegraphics[width=0.7\linewidth]{images/vit_paper_diagram.png}
+  \caption{Model overview of the vision transformer. Image credit to Dosovitskiy et al. \cite{dosovitskiy2020image}.}
+  \label{fig:vit_paper_diagram}
+\end{figure}
+
+Previously, images were far too information dense to take advantage of the transformer architecture. The image pre-processing done in ViTs and the critical decision to process the image as patches was the stroke of genius required to allow images to be reasonably passed into a transformer. The workings of the transformer encoder block itself are briefly covered in the following section. The output of the transformer encoder is the class token, which has been updated through many transformer layers to reflect the class in the image. This token is passed through layer normalization followed by a linear classification head to extract the class itself.
+
+\subsection{Self-Attention Mechanism}
+\label{sec:self_attention_mechanism}
+
+Self-attention itself is worth covering as it is the core component of the ViT. In the most broad sense, self-attention allows each element in a sequence to attend to all other elements, allowing dependencies to be captured at any distance without bias.
+\par
+
+Self-attention is performed in the following way. For a given sequence $X$, in our case patch embeddings and a class token, three projections are created through learned linear transformations. A query, $Q$, captures what the patch is looking for. A key, $K$, captures how it can be attended in relation to other patches. Finally, the value projection, $V$, captures the information that will be aggregated from each other patch. The model compares each patch's query with the keys of all other patches. A high similarity score in these comparisons implies that these patches should \enquote{attend} or pay attention to each other. The values of these projections are governed by the following equation:
+\begin{equation}
+  \text{Attention}(Q, K, V) \;=\; 
+  \text{softmax}\!\left(\frac{QK^{\mathsf T}}{\sqrt{d_k}}\right)V
+  \label{eq:attention}
+\end{equation}
+where $d_k$ is the dimension of the keys, and $Q=XW^Q$, $K=XW^K$, $V=XW^V$, where $W$ is a matrix of weights. The scaling factor $\sqrt{d_k}$  prevents extremely small gradients during training if the dimension of keys is large. In practice, self-attention is performed in parallel across multiple \enquote{heads}. This process is known as multi-headed self-attention.
+\par
+
+\section{Results \& Discussion}
+\label{sec:Results}
+
+An image of a red panda, also known as the lesser panda, shown in \autoref{fig:attention_visualization_triplet} is used as input in this report. The lesser panda, being one of the $1000$ classes in the \textit{ImageNet-1k} dataset, is classified in this case at a $83.73\%$ confidence level. During inference, complete attention weight matrices are stored for each head at every layer.
+\par
+
+\subsection{Attention Across Layers}
+\label{sec:attention_across_layers}
+
+For visualization, the class token's attention weights to other tokens are used to generate a visual overlay. The class token is used as an aggregation point that attends to the most important part of the image, which makes it useful for understand what the ViT considers relevant in the classification process. In the overlay, the attention weight vector is reshaped into a $P\times P$ grid, normalized and then up-sampled to match the full image resolution. These values are then mapped to a color-coded heatmap and blended with the original image.
+\par
+
+\begin{figure}[htbp]
+  \centering                       
+  \includegraphics[width=0.8\linewidth]{images/all_layers_avg_attention_overlay.png}
+  \caption{A visual of an attention overlay on the input image for each layer. The overlay uses the average attention across all heads for a given layer.}
+  \label{fig:all_layers_avg_attention_overlay}
+\end{figure}
+
+Using this method, an attention overlay is created using the average weights across all heads for every layer, as seen in \autoref{fig:all_layers_avg_attention_overlay}. A clear pattern can be seen in which the initial layers (1-2) middle layers (3-5) and final layers (6-12) all have strikingly different behaviors. The initial layers are seemingly random, the model looks everywhere in attempting to find patterns or expressions in the image useful to classify. In the middle layers, the red panda has been identified, and attention gathers almost entirely on the subject. It is most likely in these middle layers where classification has already been established. In the final layers a strange behavior occurs, attention focuses on specific points of the background, which are sometimes referred to as \textit{attention anchors} or \textit{contextual reference points}. This may seem like a problem but it highlights an important part of how ViTs function. Since the red panda has already been identified by this layer, these attention anchors are likely contextualizing the proposed classification of the object within its environment. The attention anchors may also be distinguishing features of the class from its environment or aggregating long-distance spatial information.
+\par
+
+\subsection{Attention Across Heads}
+\label{sec:attention_across_heads}
+
+In a similar method to \autoref{sec:attention_across_layers}, attention overlays of all of the individual heads in the final layer are shown in \autoref{fig:layer12_heads_attention}. A similar behavior is present in almost all layers, in which an attention anchor as aggregated lots of information together. However, layer $7$ and layer $10$ both show attention more concentrated on the red panda itself. This is great example of the strength of a multi-headed self-attention model. The diversity of attention matrices across heads allows for a stronger classification to take place. Each head is learning a specialized role, While most layers have converged towards the behavior of creating attention anchors, layer $7$ and layer $10$  have found it most important to keep their focus on the subject itself.
+\par
+
+\begin{figure}[htbp]
+  \centering                       
+  \includegraphics[width=0.8\linewidth]{images/layer12_heads_attention.png}
+  \caption{A visual of an attention overlay on the input image for each head of the final layer.}
+  \label{fig:layer12_heads_attention}
+\end{figure}
+
+\subsection{Average Attention Distance}
+The average distance of attention weights for a layer, $\bar{D}$, can be calculated and visualized with the following equation:
+\begin{equation}
+  \bar{D} \;=\; \frac{1}{N}\sum_{i=1}^{N}\sum_{j=1}^{N} A_{i,j}\,d(i,j)
+  \label{eq:avg_distance}
+\end{equation}
+where $i$ and $j$ are the number of rows and columns in our patched-image, $N$ is the number of patch tokens, $A_{i,j}$ is the normalized attention weight from patch $i$ query token to patch $j$ key token, and $d(i,j)$ is the Euclidean distances between patches in the 2D grid. A visualization of the average distance of attention for each head from the first to the last layer is shown in \autoref{fig:mean_attention_distance}. Most notably in all heads attention is seen gathering around a distance of 6 or 7 patches. It's a standing belief that long-range correlations are indeed beneficial for image classification. It can be seen clearly in this diagram that the ViT is finding and encouraging those long-range correlations.
+\par
+
+\begin{figure}[htbp]            
+  \centering                    
+  \includegraphics[width=0.6\linewidth]{images/mean_attention_distance.png}
+  \caption{The mean attention at each layer for all $16$ heads. Mean attention is calculated using \autoref{eq:avg_distance} at each layer. Notice the ideal behavior of attention distance converging towards later layers.}
+  \label{fig:mean_attention_distance}
+\end{figure}
+
+\subsection{Global \& Local Focus}
+% Task 3
+A ViT can be considered to have a \textbf{global receptive field}, which means that they are able to reason and find direct connections across all parts of the image in the first layer. On the other hand, convolution deals with a \textbf{local receptive field}, which implies that each layer can only reason with local data points. For a convolutional model, many layers are required to reason on a global scale in the way that an attention mechanism does. A comparison between the two types of reception fields is made below.
+\par
+
+\begin{figure}[htbp]
+  \centering                       
+  \includegraphics[width=0.8\linewidth]{images/cnn_vs_vit_comparison.png}
+  \caption{A comparison between ResNet-50, visualized with Grad-CAM, and an overlay of the average head's attention from the final layer of a ViT.}
+  \label{fig:cnn_vs_vit_comparison}
+\end{figure}
+
+ResNet is an example of a model that has a local receptive field, it is a CNN that introduced residual connections. Residual connections, in which  information to skip layers, helps in minimizing the vanishing gradient problem. In a CNN architecture, kernels are used to aggregate local data in the image. Consecutive layers of this process allows for a CNN to learn global structures and more complex expressions. Grad-CAM is a visualization technique used to understand what parts of the image a CNN is \enquote{looking} at during its decision making. It highlights the regions of the image that are most valuable in classification. ResNet-50 and Grad-CAM are both implemented on the same image in \autoref{fig:cnn_vs_vit_comparison}. In this figure it is clear that ResNet is focused on the red panda as expected, however the behavior of the ViT is more nuanced. As discussed in \autoref{sec:attention_across_layers}, the behavior attention shifts dramatically between initial layers, middle layers and final layers. In this figure a single point had strong attention likely only to pass information forward from the previous layers. The classification of the red panda itself likely happened in the middle layers. A better comparison can be drawn by referencing the image in \autoref{fig:attention_visualization_triplet} which overlays attention from the fourth layer. 
+\par
+
+\section{Conclusion}
+This report briefly reviews architecture of ViTs and the the self-attention mechanism that is core to transformers. An analysis and discussion of the visualizations produced from a forward pass of a ViT explain the many internal behaviors of ViTs. It's observed within the model, from the initial layer to the final, that attention converges on to anchor points. These anchor points also have a hand in the model converging to a relatively high average attention distance. Overall, these findings corroborate the notions that ViTs are able to gather an increasingly global sense of the input all while using specialized heads to focus on in the many different spatial relationships present.
+\par
+
+% CREATE BIBLIOGRAPHY
+\bibliographystyle{plain} 
+\bibliography{references}
+
+\end{document}
